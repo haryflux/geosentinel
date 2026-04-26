@@ -182,6 +182,79 @@ def _get_live_events_real():
 
 ---
 
+## 🏗 System Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                        GeoSentinel Platform                         │
+└─────────────────────────────────────────────────────────────────────┘
+
+  ┌──────────────────────────────────────────────────────────────┐
+  │                      DATA SOURCES LAYER                      │
+  │                                                              │
+  │   🌊 NOAA Tsunami DB    🌍 USGS Earthquake API    📊 EM-DAT  │
+  │        (CSV)                 (GeoJSON feed)       (synthetic)│
+  └────────────────────┬─────────────────────────────────────────┘
+                       │
+                       ▼
+  ┌──────────────────────────────────────────────────────────────┐
+  │                    DATA PIPELINE LAYER                       │
+  │                                                              │
+  │   pandas (ETL)  →  Feature Engineering  →  Label Encoding   │
+  │   • Null imputation        • Magnitude bands                 │
+  │   • Type normalization     • Risk class derivation           │
+  └────────────────────┬─────────────────────────────────────────┘
+                       │
+           ┌───────────┴────────────┐
+           ▼                        ▼
+  ┌─────────────────┐    ┌────────────────────────────────────┐
+  │   ML ENGINE     │    │         CLOUD LAYER                │
+  │                 │    │                                    │
+  │ Random Forest   │    │  Firebase Realtime DB              │
+  │ 200 estimators  │    │  • Live event sync                 │
+  │ max_depth=8     │    │  • 30-second refresh pipeline      │
+  │ 5-fold CV 99.6% │    │  • Deterministic seed fallback     │
+  │                 │    │                                    │
+  │ Output:         │    └────────────────────────────────────┘
+  │ Risk class +    │               │
+  │ Confidence %    │               │
+  └────────┬────────┘               │
+           │                        │
+           └───────────┬────────────┘
+                       ▼
+  ┌──────────────────────────────────────────────────────────────┐
+  │                  PRESENTATION LAYER (Streamlit)              │
+  │                                                              │
+  │  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────┐   │
+  │  │Overview  │ │ Tsunami  │ │Analytics │ │  ML Engine   │   │
+  │  │KPI Cards │ │NOAA plots│ │Heatmaps  │ │ Predictions  │   │
+  │  └──────────┘ └──────────┘ └──────────┘ └──────────────┘   │
+  │  ┌──────────┐ ┌──────────────────────────────────────────┐  │
+  │  │Simulator │ │ Live Tracking  (auto-refresh / 30s)      │  │
+  │  │Seismic   │ │ Alert Feed · Geo-Map · 24h Timeline      │  │
+  │  └──────────┘ └──────────────────────────────────────────┘  │
+  │                                                              │
+  │                  Plotly · Custom CSS · Dark UI               │
+  └──────────────────────────────────────────────────────────────┘
+```
+
+### Data Flow Summary
+
+```
+Raw CSVs / API feeds
+      │
+      ▼
+pandas ETL & cleaning
+      │
+      ├──► Random Forest training (sklearn)  ──► Risk predictions + confidence scores
+      │
+      ├──► Firebase Realtime DB              ──► Live alert feed (30s refresh)
+      │
+      └──► Plotly figures                    ──► Interactive dashboard pages
+```
+
+---
+
 ## 🛣 Roadmap
 
 - [ ] Real USGS live feed integration
